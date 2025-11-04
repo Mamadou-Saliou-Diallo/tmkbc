@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Générateur de Quittance - Agence Afia Kenery</title>
+
+    <!-- CDN pour html2pdf (génération PDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.2/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root{
+            --primary:#003366;
+            --accent:#667eea;
+            --success:#28a745;
+            --danger:#dc3545;
+            --bg-grad:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+        }
+        *{box-sizing:border-box;margin:0;padding:0}
+        body{
+            font-family: Arial, sans-serif;
+            background:var(--bg-grad);
+            padding:20px;
+            min-height:100vh;
+            color:#222;
+        }
+        .wrapper{
+            max-width:1200px;
+            margin:0 auto;
+            background:#fff;
+            border-radius:10px;
+            overflow:hidden;
+            box-shadow:0 10px 40px rgba(0,0,0,0.18);
+            display:grid;
+            grid-template-columns: 1fr 420px;
+            gap:0;
+        }
+        @media (max-width:980px){
+            .wrapper{ grid-template-columns: 1fr; }
+        }
+
+        /* Form (left) */
+        .form-section{
+            padding:28px;
+            background:#f8f9fa;
+        }
+        .form-section h1{ color:var(--primary); font-size:22px; margin-bottom:6px; }
+        .form-section p{ color:#666; margin-bottom:18px;}
+        .form-group{ margin-bottom:14px; }
+        label{ display:block; margin-bottom:6px; font-weight:600; color:#333; }
+        input[type="text"], input[type="date"], input[type="number"], textarea, select{
+            width:100%; padding:10px 12px; border:1.5px solid #ddd; border-radius:6px; font-size:14px;
+        }
+        textarea{ min-height:70px; resize:vertical; }
+
+        .depenses-container{
+            background:#fff; padding:14px; border-radius:8px; border:1px solid #eee; margin-bottom:12px;
+        }
+        .depense-item{
+            display:grid; grid-template-columns: 1fr 140px 48px; gap:10px; align-items:center;
+            padding:10px; margin-bottom:10px; border-radius:6px; background:#fbfbfb; border:1px solid #f0f0f0;
+        }
+        .small{ font-size:13px; color:#555 }
+
+        .btn{ padding:10px 16px; border:none; border-radius:6px; cursor:pointer; font-weight:700; }
+        .btn-primary{ background:var(--accent); color:#fff; }
+        .btn-success{ background:var(--success); color:#fff; }
+        .btn-danger{ background:var(--danger); color:#fff; padding:8px 12px; }
+
+        .button-group{ display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+
+        /* Right column: preview + history */
+        .side{
+            padding:18px;
+            border-left:1px solid #eee;
+            background:#fff;
+        }
+        .preview-box{
+            border:2px dashed #e7e7e7;
+            padding:12px; border-radius:8px; min-height:200px; overflow:auto;
+        }
+        .history{
+            margin-top:18px;
+        }
+        .hist-item{
+            display:flex; justify-content:space-between; gap:8px; padding:10px; border-radius:6px; background:#f7f7f7; margin-bottom:10px;
+        }
+        .hist-item .meta{ font-size:13px; color:#333; }
+        .actions{ display:flex; gap:8px; }
+
+        /* Quittance printable */
+        .quittance{
+            padding:26px; background:#fff; display:none; color:#111;
+        }
+        .quittance.show{ display:block; }
+        .quittance .header{ text-align:center; border-bottom:3px solid var(--primary); padding-bottom:12px; margin-bottom:14px;}
+        .quittance .header h1{ color:var(--primary); font-size:20px; margin-bottom:6px; }
+        .quittance .contact{ color:#666; font-size:13px }
+
+        .quittance .title{ text-align:center; margin:14px 0;}
+        .depenses-table{ width:100%; border-collapse:collapse; margin-top:8px; }
+        .depenses-table th, .depenses-table td{ border:1px solid var(--primary); padding:10px; }
+        .depenses-table th{ background:var(--primary); color:#fff; font-weight:700; }
+        .total-row{ background:#f0f0f0; font-weight:700; }
+
+        .montant-lettres{ margin-top:12px; padding:10px; background:#f8f8f8; border-left:4px solid var(--primary); }
+
+        .signatures{ display:flex; gap:20px; margin-top:26px; justify-content:space-between; }
+        .signature-box{ text-align:center; flex:1; }
+
+        .quittance-footer{ text-align:center; margin-top:18px; color:#666; font-size:12px; border-top:1px solid #eee; padding-top:8px; }
+
+        @media print {
+            body{ background:#fff; padding:0; }
+            .wrapper *{ box-shadow:none !important; }
+            .form-section, .side{ display:none; }
+            .quittance{ display:block !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <!-- LEFT: Formulaire -->
+        <div class="form-section">
+            <h1>📄 Générateur de Quittance — Afia Kenery</h1>
+            <p>Remplis les champs puis clique sur <strong>Générer</strong>. Tu peux télécharger en PDF, imprimer ou sauvegarder dans l'historique.</p>
+
+            <div class="form-group">
+                <label>Numéro de quittance</label>
+                <input type="text" id="numeroQuittance" readonly>
+            </div>
+
+            <div class="form-group">
+                <label>Date</label>
+                <input type="date" id="dateQuittance" required>
+            </div>
+
+            <div class="form-group">
+                <label>Nom du Bailleur</label>
+                <input type="text" id="nomBailleur" placeholder="Ex : Mme DIALLO" required>
+            </div>
+
+            <div class="form-group">
+                <label>Nom du Locataire</label>
+                <input type="text" id="nomLocataire" placeholder="Ex : M. SALL">
+            </div>
+
+            <div class="form-group">
+                <label>Adresse du bien</label>
+                <input type="text" id="adresseBien" placeholder="Ex : Rue X, Dakar">
+            </div>
+
+            <div class="depenses-container">
+                <h3 style="color:var(--primary); margin-bottom:8px;">Liste des Dépenses</h3>
+                <div id="depensesContainer">
+                    <!-- élément initial clonable -->
+                    <div class="depense-item">
+                        <input type="text" class="motif" placeholder="Motif de la dépense" required>
+                        <input type="number" class="montant" placeholder="Montant (FCFA)" min="0" required>
+                        <button class="btn btn-danger" onclick="supprimerDepense(this)">✖</button>
+                    </div>
+                </div>
+                <div style="margin-top:8px;">
+                    <button class="btn btn-primary" onclick="ajouterDepense()">+ Ajouter une dépense</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Lieu (pour signature)</label>
+                <input type="text" id="lieu" placeholder="Ex : Dakar" required>
+            </div>
+
+            <div class="form-group">
+                <label>Signature / Tampon (image) — optionnel</label>
+                <input type="file" id="uploadSignature" accept="image/*">
+                <p class="small" style="margin-top:6px;">Tu peux uploader une image PNG/JPG de ta signature ou tampon. Elle sera incluse dans la quittance.</p>
+            </div>
+
+            <div class="button-group">
+                <button class="btn btn-success" onclick="genererQuittance()">✓ Générer la Quittance</button>
+                <button class="btn btn-primary" id="downloadPdfBtn" style="display:none" onclick="telechargerPDF()">⬇ Télécharger en PDF</button>
+                <button class="btn btn-primary" id="printBtn" style="display:none" onclick="imprimerQuittance()">🖨 Imprimer</button>
+                <button class="btn btn-primary" id="saveBtn" style="display:none" onclick="sauvegarderDansHistorique()">💾 Sauvegarder</button>
+            </div>
+
+            <hr style="margin:18px 0; border:none; border-top:1px solid #eee"/>
+
+            <div>
+                <h3 style="margin-bottom:10px;">Paramètres & Historique</h3>
+                <p class="small">Dernier numéro utilisé : <span id="lastUsed">0</span></p>
+                <button class="btn btn-primary" onclick="reinitialiserNumerotation()">Réinitialiser numérotation</button>
+            </div>
+
+            <div class="history" style="margin-top:14px;">
+                <h4 style="margin-bottom:8px;">Historique (localStorage)</h4>
+                <div id="historiqueList"></div>
+                <button class="btn btn-danger" style="margin-top:8px;" onclick="viderHistorique()">Supprimer tout l'historique</button>
+            </div>
+        </div>
+
+        <!-- RIGHT: Preview + historique -->
+        <div class="side">
+            <h3 style="margin-bottom:10px;">Aperçu rapide</h3>
+            <div class="preview-box" id="previewBox">
+                <p class="small">La quittance s'affichera ici après génération.</p>
+            </div>
+
+            <div class="history" id="historyArea" style="margin-top:14px;">
+                <h4 style="margin-top:12px;">Historique rapide</h4>
+                <div id="histCompact"></div>
+            </div>
+        </div>
+
+        <!-- Zone imprimable / PDF -->
+        <div style="grid-column:1/ -1; padding:18px;">
+            <div class="quittance" id="quittance">
+                <div class="header">
+                    <h1>AGENCE AFIA KENERY</h1>
+                    <p class="contact">Tél: 77 676 66 00 / 77 152 95 69</p>
+                </div>
+
+                <div class="title">
+                    <h2>QUITTANCE DE FACTURE</h2>
+                    <h3 style="margin-top:6px;color:#666">Dépenses d'immeuble</h3>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                    <div>
+                        <p><strong>N° :</strong> <span id="affNumero"></span></p>
+                        <p><strong>Date :</strong> <span id="affichageDate"></span></p>
+                    </div>
+                    <div>
+                        <p><strong>Lieu :</strong> <span id="affichageLieu"></span></p>
+                        <p><strong>Nom du Locataire :</strong> <span id="affichageLocataire"></span></p>
+                    </div>
+                </div>
+
+                <div style="margin-top:12px;">
+                    <p style="font-size:15px;"><strong>PROPRIÉTAIRE DE L'IMMEUBLE</strong></p>
+                    <p><strong>Nom du Bailleur:</strong> <span id="affichageBailleur"></span></p>
+                    <p><strong>Adresse du bien:</strong> <span id="affichageAdresse"></span></p>
+                </div>
+
+                <div style="margin-top:12px;">
+                    <p style="font-size:15px;"><strong>DÉTAIL DES DÉPENSES</strong></p>
+                </div>
+
+                <table class="depenses-table" id="tableDepenses">
+                    <thead>
+                        <tr>
+                            <th>MOTIF DE LA DÉPENSE</th>
+                            <th style="text-align:right">MONTANT (FCFA)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableauDepenses"></tbody>
+                </table>
+
+                <div class="montant-lettres">
+                    <p><strong>Arrêté la présente quittance à la somme de:</strong></p>
+                    <p style="margin-top:8px; font-size:18px;"><strong><span id="totalChiffres"></span> FCFA</strong></p>
+                    <p style="margin-top:8px;"><strong>En lettres:</strong> <span id="totalLettres"></span></p>
+                </div>
+
+                <p style="margin-top:12px; text-align:justify;">
+                    Je soussigné(e), représentant(e) de l'Agence Afia Kenery, certifie avoir effectué 
+                    les dépenses ci-dessus mentionnées pour le compte de l'immeuble.
+                </p>
+
+                <p style="margin-top:12px;">
+                    <strong>Fait à <span id="affichageLieuSignature"></span>, le <span id="affichageDateSignature"></span></strong>
+                </p>
+
+                <div class="signatures">
+                    <div class="signature-box">
+                        <strong>Signature du Bailleur</strong>
+                        <div style="min-height:60px; margin-top:8px;" id="sigBailleur"></div>
+                    </div>
+                    <div class="signature-box">
+                        <strong>Signature de l'Agence</strong>
+                        <div style="min-height:60px; margin-top:8px;" id="sigAgence"></div>
+                    </div>
+                </div>
+
+                <div class="quittance-footer">
+                    <p>AGENCE AFIA KENERY - Contact: 77 676 66 00 / 77 152 95 69</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+/* ---------- UTILITAIRES ---------- */
+function $(sel){ return document.querySelector(sel); }
+function $all(sel){ return Array.from(document.querySelectorAll(sel)); }
+
+/* ---------- GESTION NUMÉRO ---------- */
+const LS_LAST_NUM = 'afia_last_num';
+const LS_HISTORY = 'afia_history';
+const LS_SIGNATURE = 'afia_signature_dataurl';
+
+function getLastNumber(){
+    return parseInt(localStorage.getItem(LS_LAST_NUM) || '0', 10);
+}
+function incrementNumber(){
+    let n = getLastNumber() + 1;
+    localStorage.setItem(LS_LAST_NUM, n);
+    return n;
+}
+function setNumber(n){
+    localStorage.setItem(LS_LAST_NUM, n);
+}
+
+/* ---------- INITIALISATION ---------- */
+document.addEventListener('DOMContentLoaded', () => {
+    // date par défaut aujourd'hui
+    const todayISO = new Date().toISOString().split('T')[0];
+    $('#dateQuittance').value = todayISO;
+
+    // afficher dernier numéro
+    $('#lastUsed').textContent = getLastNumber();
+
+    // remplir numéro courant (next)
+    $('#numeroQuittance').value = 'Q-' + String(getLastNumber() + 1).padStart(5,'0');
+
+    // charger signature si présente
+    const sigData = localStorage.getItem(LS_SIGNATURE);
+    if(sigData){
+        afficherSignaturesDurable(sigData);
+    }
+
+    // afficher historique
+    renderHistorique();
+});
+
+/* ---------- DEPENSES DYNAMIQUES ---------- */
+function ajouterDepense(){
+    const container = document.getElementById('depensesContainer');
+    const newDep = document.createElement('div');
+    newDep.className = 'depense-item';
+    newDep.innerHTML = `
+        <input type="text" class="motif" placeholder="Motif de la dépense" required>
+        <input type="number" class="montant" placeholder="Montant (FCFA)" min="0" required>
+        <button class="btn btn-danger" onclick="supprimerDepense(this)">✖</button>
+    `;
+    container.appendChild(newDep);
+    // scroll
+    newDep.scrollIntoView({behavior:'smooth', block:'center'});
+}
+function supprimerDepense(btn){
+    const items = document.querySelectorAll('.depense-item');
+    if(items.length > 1){
+        btn.parentElement.remove();
+    } else {
+        alert('Vous devez avoir au moins une dépense !');
+    }
+}
+
+/* ---------- CONVERSION EN LETTRES ---------- */
+function nombreEnLettres(nombre) {
+    // gestion pour entiers positifs uniquement (on arrondit)
+    nombre = Math.round(Number(nombre) || 0);
+    if (nombre === 0) return 'zéro';
+    const unites = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
+    const dizaines = ['', 'dix', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante', 'soixante-dix', 'quatre-vingt', 'quatre-vingt-dix'];
+    const dizainesSpeciales = ['dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf'];
+
+    let resultat = '';
+
+    if (nombre >= 1000000) {
+        const millions = Math.floor(nombre / 1000000);
+        resultat += (millions === 1 ? 'un million ' : nombreEnLettres(millions) + ' millions ');
+        nombre %= 1000000;
+    }
+    if (nombre >= 1000) {
+        const milliers = Math.floor(nombre / 1000);
+        resultat += (milliers === 1 ? 'mille ' : nombreEnLettres(milliers) + ' mille ');
+        nombre %= 1000;
+    }
+    if (nombre >= 100) {
+        const centaines = Math.floor(nombre / 100);
+        if (centaines === 1) resultat += 'cent ';
+        else resultat += unites[centaines] + ' cent ';
+        nombre %= 100;
+    }
+    if (nombre >= 20) {
+        const diz = Math.floor(nombre / 10);
+        resultat += dizaines[diz];
+        nombre %= 10;
+        if (nombre > 0) {
+            if (diz === 7 || diz === 9) {
+                resultat += '-' + dizainesSpeciales[nombre];
+                nombre = 0;
+            } else {
+                resultat += '-' + unites[nombre];
+            }
+        }
+    } else if (nombre >= 10) {
+        resultat += dizainesSpeciales[nombre - 10];
+    } else if (nombre > 0) {
+        resultat += unites[nombre];
+    }
+    return resultat.trim();
+}
+
+/* ---------- GÉNÉRER LA QUITTANCE ---------- */
+function genererQuittance(){
+    // récupérer valeurs
+    const date = $('#dateQuittance').value;
+    const bailleur = $('#nomBailleur').value.trim();
+    const locataire = $('#nomLocataire').value.trim();
+    const adresse = $('#adresseBien').value.trim();
+    const lieu = $('#lieu').value.trim();
+
+    if(!date || !bailleur || !lieu){
+        alert('Veuillez remplir les champs obligatoires (Date, Nom du Bailleur, Lieu).');
+        return;
+    }
+
+    // collecter dépenses valides
+    const depenses = [];
+    $all('.depense-item').forEach(item => {
+        const motif = item.querySelector('.motif').value.trim();
+        const montant = parseFloat(item.querySelector('.montant').value) || 0;
+        if(motif && montant > 0){
+            depenses.push({ motif, montant });
+        }
+    });
+    if(depenses.length === 0){
+        alert('Veuillez ajouter au moins une dépense valide !');
+        return;
+    }
+
+    const total = depenses.reduce((s,d) => s + d.montant, 0);
+
+    // Numéro
+    const nextNum = getLastNumber() + 1;
+    const numFormat = 'Q-' + String(nextNum).padStart(5,'0');
+
+    // Formattage date
+    const dateObj = new Date(date);
+    const dateFormatee = dateObj.toLocaleDateString('fr-FR', { day:'2-digit', month:'long', year:'numeric' });
+
+    // Remplir la quittance (aperçu)
+    $('#affNumero').textContent = numFormat;
+    $('#affichageDate').textContent = dateFormatee;
+    $('#affichageDateSignature').textContent = dateFormatee;
+    $('#affichageBailleur').textContent = bailleur;
+    $('#affichageLocataire').textContent = locataire || '-';
+    $('#affichageAdresse').textContent = adresse || '-';
+    $('#affichageLieu').textContent = lieu;
+    $('#affichageLieuSignature').textContent = lieu;
+
+    // Remplir tableau
+    const tbody = $('#tableauDepenses');
+    tbody.innerHTML = '';
+    depenses.forEach(d => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${escapeHtml(d.motif)}</td><td style="text-align:right">${d.montant.toLocaleString('fr-FR')}</td>`;
+        tbody.appendChild(tr);
+    });
+    const totalRow = document.createElement('tr');
+    totalRow.className = 'total-row';
+    totalRow.innerHTML = `<td>TOTAL GÉNÉRAL</td><td style="text-align:right">${total.toLocaleString('fr-FR')}</td>`;
+    tbody.appendChild(totalRow);
+
+    $('#totalChiffres').textContent = total.toLocaleString('fr-FR');
+    $('#totalLettres').textContent = nombreEnLettres(total) + ' francs CFA';
+
+    // signatures
+    const sigData = localStorage.getItem(LS_SIGNATURE);
+    if(sigData){
+        // afficher image dans les deux zones (par défaut agence à droite)
+        $('#sigAgence').innerHTML = `<img src="${sigData}" style="max-width:180px; max-height:80px; object-fit:contain">`;
+        $('#sigBailleur').innerHTML = `<div style="height:60px;"></div>`; // espace pour bailleur
+    } else {
+        $('#sigAgence').innerHTML = `<div style="height:60px;"></div>`;
+        $('#sigBailleur').innerHTML = `<div style="height:60px;"></div>`;
+    }
+
+    // afficher quittance & boutons
+    document.getElementById('quittance').classList.add('show');
+    $('#downloadPdfBtn').style.display = 'inline-block';
+    $('#printBtn').style.display = 'inline-block';
+    $('#saveBtn').style.display = 'inline-block';
+
+    // mettre preview dans la colonne de droite (copie simplifiée)
+    const preview = $('#previewBox');
+    preview.innerHTML = `
+        <strong>${escapeHtml(bailleur)}</strong><br/>
+        <small>${dateFormatee} — ${escapeHtml(lieu)}</small>
+        <div style="margin-top:8px; font-size:14px;"><strong>Total:</strong> ${total.toLocaleString('fr-FR')} FCFA</div>
+        <div style="margin-top:8px; font-size:13px;">N° ${numFormat}</div>
+    `;
+
+    // Mettre à jour champ numéro affiché dans le formulaire (pré-rempli)
+    $('#numeroQuittance').value = numFormat;
+}
+
+/* ---------- TÉLÉCHARGER PDF ---------- */
+function telechargerPDF(){
+    const element = document.getElementById('quittance');
+    // options html2pdf
+    const opt = {
+        margin:       [10,10,10,10],
+        filename:     ($('#affNumero').textContent || 'quittance') + '.pdf',
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    // rendre le document visible si caché (déjà visible normalement)
+    html2pdf().set(opt).from(element).save();
+}
+
+/* ---------- IMPRIMER ---------- */
+function imprimerQuittance(){
+    window.print();
+}
+
+/* ---------- SAUVEGARDE DANS L'HISTORIQUE ---------- */
+function sauvegarderDansHistorique(){
+    // créer objet quittance
+    const numero = $('#numeroQuittance').value || ('Q-' + String(getLastNumber()+1).padStart(5,'0'));
+    const obj = {
+        id: 'q_'+Date.now(),
+        numero,
+        date: $('#dateQuittance').value,
+        bailleur: $('#nomBailleur').value,
+        locataire: $('#nomLocataire').value,
+        adresse: $('#adresseBien').value,
+        lieu: $('#lieu').value,
+        depenses: $all('.depense-item').map(it => ({
+            motif: it.querySelector('.motif').value,
+            montant: Number(it.querySelector('.montant').value) || 0
+        })).filter(d => d.motif && d.montant > 0),
+        total: Number($('#totalChiffres').textContent.replace(/\s/g,'')) || 0,
+        signature: localStorage.getItem(LS_SIGNATURE) || null,
+        createdAt: new Date().toISOString()
+    };
+
+    if(obj.depenses.length === 0){
+        alert('Aucune dépense valide à sauvegarder.');
+        return;
+    }
+
+    // incrémenter numéro stocké (validation)
+    const currentNum = getLastNumber();
+    const numFromField = parseInt((numero.replace(/[^0-9]/g,'')) || '0',10);
+    if(numFromField > currentNum){
+        setNumber(numFromField);
+    } else {
+        // si numFromField <= currentNum, incrémenter automatiquement pour enregistrer en tant que nouveau
+        const newNum = incrementNumber();
+        obj.numero = 'Q-' + String(newNum).padStart(5,'0');
+    }
+
+    // enregistrer dans localStorage
+    const hist = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+    hist.unshift(obj); // tête de liste
+    localStorage.setItem(LS_HISTORY, JSON.stringify(hist));
+
+    // mise à jour interface
+    $('#lastUsed').textContent = getLastNumber();
+    alert('Quittance sauvegardée dans l\'historique.');
+    renderHistorique();
+}
+
+/* ---------- RENDER HISTORIQUE ---------- */
+function renderHistorique(){
+    const list = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+    const cont = $('#historiqueList');
+    const compact = $('#histCompact');
+    cont.innerHTML = '';
+    compact.innerHTML = '';
+
+    if(list.length === 0){
+        cont.innerHTML = '<p class="small">Aucune quittance sauvegardée.</p>';
+        compact.innerHTML = '';
+        return;
+    }
+
+    list.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'hist-item';
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `<div><strong>${escapeHtml(item.numero)}</strong></div><div style="font-size:13px;color:#666">${(new Date(item.createdAt)).toLocaleString()}</div><div class="small">${escapeHtml(item.bailleur)}</div>`;
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        actions.innerHTML = `
+            <button class="btn btn-primary" onclick='ouvrirHistorique("${item.id}")'>Voir</button>
+            <button class="btn btn-primary" onclick='downloadFromHistory("${item.id}")'>PDF</button>
+            <button class="btn btn-danger" onclick='supprimerHistorique("${item.id}")'>Suppr.</button>
+        `;
+        div.appendChild(meta);
+        div.appendChild(actions);
+        cont.appendChild(div);
+
+        // compact view
+        const comp = document.createElement('div');
+        comp.style.display='flex'; comp.style.justifyContent='space-between'; comp.style.marginBottom='6px';
+        comp.innerHTML = `<small>${escapeHtml(item.numero)} — ${escapeHtml(item.bailleur)}</small>
+                          <small style="color:#666">${(new Date(item.createdAt)).toLocaleDateString()}</small>`;
+        compact.appendChild(comp);
+    });
+}
+
+/* ---------- OUVRIR QUITTANCE DE L'HISTORIQUE ---------- */
+function ouvrirHistorique(id){
+    const list = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+    const item = list.find(i => i.id === id);
+    if(!item){ alert('Élément introuvable'); return; }
+
+    // remplir formulaire avec valeurs de l'historique
+    $('#dateQuittance').value = item.date;
+    $('#nomBailleur').value = item.bailleur;
+    $('#nomLocataire').value = item.locataire || '';
+    $('#adresseBien').value = item.adresse || '';
+    $('#lieu').value = item.lieu || '';
+
+    // reconstruire dépenses
+    const cont = $('#depensesContainer');
+    cont.innerHTML = '';
+    item.depenses.forEach(d => {
+        const div = document.createElement('div');
+        div.className = 'depense-item';
+        div.innerHTML = `<input type="text" class="motif" value="${escapeHtml(d.motif)}" required>
+                         <input type="number" class="montant" value="${Number(d.montant)}" min="0" required>
+                         <button class="btn btn-danger" onclick="supprimerDepense(this)">✖</button>`;
+        cont.appendChild(div);
+    });
+
+    // si signature dans l'enregistrement, la recharger temporairement dans localStorage pour affichage
+    if(item.signature){
+        localStorage.setItem(LS_SIGNATURE, item.signature);
+    }
+
+    // afficher et générer preview
+    genererQuittance();
+}
+
+/* ---------- TÉLÉCHARGER À PARTIR DE L'HISTORIQUE (PDF) ---------- */
+function downloadFromHistory(id){
+    ouvrirHistorique(id);
+    // attendre un petit instant pour que DOM soit mis à jour, puis générer PDF
+    setTimeout(() => telechargerPDF(), 500);
+}
+
+/* ---------- SUPPRIMER UN ÉLÉMENT D'HISTORIQUE ---------- */
+function supprimerHistorique(id){
+    if(!confirm('Supprimer cette quittance de l\'historique ?')) return;
+    let list = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+    list = list.filter(i => i.id !== id);
+    localStorage.setItem(LS_HISTORY, JSON.stringify(list));
+    renderHistorique();
+}
+
+/* ---------- VIDER L'HISTORIQUE ---------- */
+function viderHistorique(){
+    if(!confirm('Supprimer tout l\'historique ?')) return;
+    localStorage.removeItem(LS_HISTORY);
+    renderHistorique();
+}
+
+/* ---------- UPLOAD SIGNATURE ---------- */
+$('#uploadSignature').addEventListener('change', function(e){
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = function(evt){
+        const dataURL = evt.target.result;
+        // stocker durablement
+        localStorage.setItem(LS_SIGNATURE, dataURL);
+        alert('Signature/tampon chargée et sauvegardée localement.');
+        afficherSignaturesDurable(dataURL);
+    };
+    reader.readAsDataURL(f);
+});
+function afficherSignaturesDurable(dataURL){
+    // montre la signature déjà uploadée dans le preview côté droit
+    $('#sigAgence').innerHTML = `<img src="${dataURL}" style="max-width:180px; max-height:80px; object-fit:contain">`;
+}
+
+/* ---------- RÉINITIALISER NUMÉROTATION ---------- */
+function reinitialiserNumerotation(){
+    if(!confirm('Réinitialiser la numérotation (mettra le compteur à 0) ?')) return;
+    setNumber(0);
+    $('#lastUsed').textContent = 0;
+    $('#numeroQuittance').value = 'Q-' + String(1).padStart(5,'0');
+    alert('Numérotation réinitialisée.');
+}
+
+/* ---------- UTILITÉS DIVERSES ---------- */
+function escapeHtml(unsafe){
+    // simple échappement pour valeur affichée
+    return String(unsafe || '').replace(/[&<>"'`=\/]/g, function (s) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','/':'&#47;','`':'&#96;','=':'&#61;'})[s];
+    });
+}
+
+/* ---------- BONUS : Auto-incrémenter après sauvegarde (optionnel) ----------
+   Si tu veux que la génération suivante prenne automatiquement un nouveau numéro après sauvegarde,
+   la logique est déjà gérée dans sauvegarderDansHistorique() (incrémente si nécessaire).
+*/
+
+/* Fin du script */
+</script>
+</body>
+</html>
